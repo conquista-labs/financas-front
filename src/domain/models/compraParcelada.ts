@@ -12,7 +12,8 @@ export interface CompraParcelada {
     tipo: string | null;
   } | null;
   pessoa: { id: string; nome: string } | null;
-  meioPagamento: { id: string; nome: string } | null;
+  /** `tipo`: credito, debito, pix, dinheiro, boleto ou outro. */
+  meioPagamento: { id: string; nome: string; tipo?: string | null } | null;
   /** Tipo da categoria: despesa ou receita (null = sem categoria). */
   tipo: "despesa" | "receita" | null;
   valorParcela: number;

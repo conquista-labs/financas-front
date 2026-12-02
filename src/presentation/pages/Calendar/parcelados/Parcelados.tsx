@@ -11,14 +11,20 @@ import { urlRouters } from "@/presentation/router/router.definitions";
 
 import { AgendaTabs } from "../components";
 import {
+  abaDe,
+  type AbaParcelados,
   agruparAtivas,
+  contarAtivas,
   filtrarCompras,
-  type FiltroTipo,
+  frasePrincipal,
   kpisParcelados,
+  nomeCurtoMeio,
+  nomeDaAba,
   type OrdemParcelados,
   porMeioEsteMes,
   projecaoMensal,
   quadroDeParcelas,
+  renovacoes,
   resumoFim,
   rotuloData,
   rotuloMes,
@@ -26,6 +32,11 @@ import {
 } from "./parcelados.helpers";
 
 const MESES_GRAFICO = 12;
+const ABAS: { id: AbaParcelados; label: string; curto: string }[] = [
+  { id: "cartao", label: "Cartão de crédito", curto: "Cartão" },
+  { id: "contas", label: "Contas parceladas", curto: "Contas" },
+  { id: "receitas", label: "Recebimentos", curto: "Recebimentos" },
+];
 const ORDENS: { id: OrdemParcelados; label: string }[] = [
   { id: "fim", label: "termina antes" },
   { id: "parcela", label: "maior parcela" },
@@ -45,7 +56,7 @@ const brlCurto = (v: number) =>
 const Parcelados = () => {
   const hoje = useMemo(() => new Date(), []);
   const { data, isLoading, isError } = useGetParceladas();
-  const [tipo, setTipo] = useState<FiltroTipo>("despesa");
+  const [aba, setAba] = useState<AbaParcelados>("cartao");
   const [meioId, setMeioId] = useState("");
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState<OrdemParcelados>("fim");
@@ -54,74 +65,94 @@ const Parcelados = () => {
   const [verQuitadas, setVerQuitadas] = useState(false);
 
   const todas = useMemo(() => data?.data ?? [], [data]);
-  const doTipo = useMemo(
-    () => filtrarCompras(todas, { tipo, meioId: "", busca: "" }),
-    [todas, tipo],
+  const daAba = useMemo(
+    () => filtrarCompras(todas, { aba, meioId: "", busca: "" }),
+    [todas, aba],
   );
-  const ativasDoTipo = doTipo.filter((c) => c.situacao === "ativa");
-  const quitadas = doTipo.filter((c) => c.situacao === "quitada");
-  const filtradas = filtrarCompras(ativasDoTipo, { tipo, meioId, busca });
+  const ativasDaAba = useMemo(
+    () => daAba.filter((c) => c.situacao === "ativa"),
+    [daAba],
+  );
+  const quitadas = daAba.filter((c) => c.situacao === "quitada");
+  const renov = useMemo(() => renovacoes(ativasDaAba), [ativasDaAba]);
+  const filtradas = filtrarCompras(ativasDaAba, { aba, meioId, busca });
 
-  const kpis = kpisParcelados(ativasDoTipo, hoje);
-  const projecao = projecaoMensal(ativasDoTipo, hoje, MESES_GRAFICO);
-  const grupos = agruparAtivas(filtradas, ordem, hoje);
-  const porMeio = porMeioEsteMes(ativasDoTipo, hoje);
+  const kpis = kpisParcelados(ativasDaAba, hoje);
+  const projecao = projecaoMensal(ativasDaAba, hoje, MESES_GRAFICO);
+  const grupos = agruparAtivas(filtradas, ordem, hoje, renov);
+  const porMeio = porMeioEsteMes(ativasDaAba, hoje);
   const meios = useMemo(() => {
     const m = new Map<string, { id: string; nome: string; n: number }>();
-    for (const c of ativasDoTipo) {
+    for (const c of ativasDaAba) {
       if (!c.meioPagamento) continue;
       const atual = m.get(c.meioPagamento.id) ?? {
-        ...c.meioPagamento,
+        id: c.meioPagamento.id,
+        nome: nomeCurtoMeio(c.meioPagamento.nome),
         n: 0,
       };
       atual.n += 1;
       m.set(c.meioPagamento.id, atual);
     }
     return [...m.values()].sort((a, b) => b.n - a.n);
-  }, [ativasDoTipo]);
+  }, [ativasDaAba]);
+  const porAba = (id: AbaParcelados) =>
+    contarAtivas(todas.filter((c) => abaDe(c) === id));
+  const abas = ABAS.filter(
+    (a) => a.id !== "receitas" || porAba("receitas") > 0,
+  );
 
-  const sel =
-    filtradas.find((c) => c.grupoId === selId) ?? grupos[0]?.compras[0];
-  const temReceitas = todas.some((c) => c.tipo === "receita");
-  const palavra = tipo === "receita" ? "recebimentos" : "parcelas";
+  const visiveis = grupos.flatMap((g) => g.compras);
+  const sel = visiveis.find((c) => c.grupoId === selId) ?? visiveis[0];
+  const receitas = aba === "receitas";
+  const mesQueVem = rotuloMes(1, hoje, true).split("/")[0];
+
+  const trocarAba = (id: AbaParcelados) => {
+    setAba(id);
+    setMeioId("");
+    setSelId(undefined);
+    setMesSel(null);
+    setVerQuitadas(false);
+  };
 
   return (
     <div className="flex animate-om-fade flex-col gap-4 pb-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-display text-[26px] font-bold -tracking-[0.03em] text-fg sm:text-[30px]">
-            Agenda
-          </h1>
-          <AgendaTabs />
-        </div>
-        {temReceitas && (
-          <div
-            role="group"
-            aria-label="Tipo"
-            className="flex rounded-full border border-line bg-card p-1"
-          >
-            {(["despesa", "receita"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={tipo === t}
-                onClick={() => {
-                  setTipo(t);
-                  setMeioId("");
-                  setSelId(undefined);
-                  setMesSel(null);
-                }}
-                className={cn(
-                  "h-8 rounded-full px-[14px] text-[13px] font-semibold transition-colors",
-                  tipo === t ? "bg-fg text-card" : "text-fg2 hover:text-fg",
-                )}
-              >
-                {t === "despesa" ? "Compras" : "Recebimentos"}
-              </button>
-            ))}
-          </div>
-        )}
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-[26px] font-bold -tracking-[0.03em] text-fg sm:text-[30px]">
+          Agenda
+        </h1>
+        <AgendaTabs />
       </header>
+
+      <div
+        role="tablist"
+        aria-label="O que mostrar"
+        className="flex w-fit max-w-full flex-wrap gap-1 rounded-[14px] border border-line bg-card p-1"
+      >
+        {abas.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            role="tab"
+            aria-selected={aba === a.id}
+            onClick={() => trocarAba(a.id)}
+            className={cn(
+              "flex h-9 items-center gap-2 rounded-[10px] px-3 text-[13.5px] font-semibold transition-colors sm:px-[14px]",
+              aba === a.id ? "bg-fg text-card" : "text-fg2 hover:text-fg",
+            )}
+          >
+            <span className="sm:hidden">{a.curto}</span>
+            <span className="hidden sm:inline">{a.label}</span>
+            <span
+              className={cn(
+                "rounded-full px-[7px] text-[11.5px] font-bold",
+                aba === a.id ? "bg-card/20" : "bg-track",
+              )}
+            >
+              {porAba(a.id)}
+            </span>
+          </button>
+        ))}
+      </div>
 
       {isError && (
         <p className="rounded-[16px] border border-line bg-card p-4 text-sm text-danger">
@@ -130,49 +161,46 @@ const Parcelados = () => {
         </p>
       )}
 
-      {/* KPIs */}
+      {/* Resumo em uma frase + 3 números */}
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[92px] rounded-[16px]" />
-          ))}
-        </div>
+        <Skeleton className="h-[150px] rounded-[22px]" />
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi
-            label={`${tipo === "receita" ? "Recebimentos" : "Parcelas"} deste mês`}
-            value={formatCurrency(kpis.esteMes)}
-            sub={`${kpis.qtdAtivas} ${kpis.qtdAtivas === 1 ? "ativa" : "ativas"}`}
-          />
-          <Kpi
-            label={tipo === "receita" ? "Ainda a receber" : "Ainda falta pagar"}
-            value={formatCurrency(kpis.faltaPagar)}
-            sub={`somando todas as ${palavra}`}
-          />
-          <Kpi
-            label={`Em ${rotuloMes(1, hoje)}`}
-            value={
-              kpis.liberaMesQueVem === 0
-                ? "igual"
-                : `${formatCurrency(Math.abs(kpis.liberaMesQueVem))} ${kpis.liberaMesQueVem > 0 ? "a menos" : "a mais"}`
-            }
-            color={
-              kpis.liberaMesQueVem > 0 && tipo === "despesa"
-                ? "text-success"
-                : "text-fg"
-            }
-            sub={
-              kpis.terminamEsteMes === 1
-                ? "1 termina este mês"
-                : `${kpis.terminamEsteMes} terminam este mês`
-            }
-          />
-          <Kpi
-            label="Última parcela de tudo"
-            value={kpis.ultimaData ? rotuloData(kpis.ultimaData) : "—"}
-            sub="se não entrar nada novo"
-          />
-        </div>
+        <section className="rounded-[22px] border border-line bg-card p-5">
+          <p className="max-w-[760px] font-display text-[19px] font-bold leading-snug text-fg sm:text-[22px]">
+            {frasePrincipal(kpis, aba, hoje)}
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+            <Kpi
+              label="Este mês"
+              value={formatCurrency(kpis.esteMes)}
+              sub={`${kpis.qtdAtivas} ${nomeDaAba(aba, kpis.qtdAtivas)}`}
+            />
+            <Kpi
+              label={`Em ${mesQueVem}`}
+              value={formatCurrency(kpis.proximoMes)}
+              color={
+                !receitas && kpis.proximoMes < kpis.esteMes
+                  ? "text-success"
+                  : "text-fg"
+              }
+              sub={
+                kpis.terminamEsteMes
+                  ? `${kpis.terminamEsteMes} acaba${kpis.terminamEsteMes === 1 ? "" : "m"} agora`
+                  : "nada acaba agora"
+              }
+            />
+            <Kpi
+              className="col-span-2 sm:col-span-1"
+              label={receitas ? "Ainda vai entrar" : "Falta pagar no total"}
+              value={formatCurrency(kpis.faltaPagar)}
+              sub={
+                kpis.ultimaData
+                  ? `a última parcela é em ${rotuloData(kpis.ultimaData)}`
+                  : undefined
+              }
+            />
+          </div>
+        </section>
       )}
 
       {/* Gráfico dos próximos meses */}
@@ -183,8 +211,8 @@ const Parcelados = () => {
               Quanto já está comprometido em cada mês
             </h2>
             <p className="text-[13px] text-fg2">
-              Soma das {palavra} de cada mês. A barra baixa quando uma compra
-              termina; toque num mês para ver o que acaba nele.
+              Cada barra é o que cai naquele mês. Toque num mês para ver o que
+              acaba nele.
             </p>
           </div>
         </div>
@@ -203,10 +231,10 @@ const Parcelados = () => {
             <strong>{rotuloMes(mesSel, hoje, true)}:</strong>{" "}
             {formatCurrency(projecao[mesSel] ?? 0)}.{" "}
             {(() => {
-              const fim = terminamNoMes(ativasDoTipo, mesSel, hoje);
+              const fim = terminamNoMes(ativasDaAba, mesSel, hoje, renov);
               return fim.length
                 ? `Última parcela de ${fim.map((c) => c.descricao).join(", ")}.`
-                : "Nenhuma compra termina nesse mês.";
+                : "Nada acaba nesse mês.";
             })()}
           </p>
         )}
@@ -230,22 +258,23 @@ const Parcelados = () => {
                 className="h-full min-w-0 flex-1 bg-transparent text-[13.5px] text-fg outline-none placeholder:text-muted"
               />
             </label>
-            <Chip on={!meioId} onClick={() => setMeioId("")}>
-              Todos {ativasDoTipo.length}
+            <Chip on={!meioId} n={kpis.qtdAtivas} onClick={() => setMeioId("")}>
+              Todos
             </Chip>
             {meios.map((m) => (
               <Chip
                 key={m.id}
                 on={meioId === m.id}
+                n={m.n}
                 onClick={() => setMeioId(meioId === m.id ? "" : m.id)}
               >
-                {m.nome.replace(/^Cartão /, "")} {m.n}
+                {m.nome}
               </Chip>
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-[10px] text-[12.5px] text-fg2">
             <span>
-              {filtradas.length} {filtradas.length === 1 ? "compra" : "compras"}
+              {visiveis.length} {nomeDaAba(aba, visiveis.length)}
             </span>
             <span className="flex items-center gap-1">
               Ordenar:
@@ -279,7 +308,9 @@ const Parcelados = () => {
                   <div className="sticky top-0 z-[1] flex justify-between border-b border-line bg-card2 px-4 py-2 text-[11.5px] font-bold uppercase tracking-[0.04em] text-fg2">
                     <span>{g.titulo}</span>
                     <span className="normal-case tracking-normal">
-                      {formatCurrency(g.somaMensal)}/mês
+                      {g.somaMensal
+                        ? `somam ${formatCurrency(g.somaMensal)} este mês`
+                        : "começam depois"}
                     </span>
                   </div>
                 )}
@@ -288,6 +319,7 @@ const Parcelados = () => {
                     key={c.grupoId}
                     compra={c}
                     hoje={hoje}
+                    renovacao={renov.get(c.grupoId)}
                     ativa={c.grupoId === sel?.grupoId}
                     onClick={() => setSelId(c.grupoId)}
                   />
@@ -296,9 +328,9 @@ const Parcelados = () => {
             ))}
             {!isLoading && filtradas.length === 0 && (
               <p className="px-4 py-9 text-center text-[13.5px] text-fg2">
-                {ativasDoTipo.length
-                  ? "Nenhuma compra parcelada com esse filtro."
-                  : "Nenhuma compra parcelada em andamento."}
+                {ativasDaAba.length
+                  ? "Nada com esse filtro."
+                  : "Nada parcelado em andamento aqui."}
               </p>
             )}
           </div>
@@ -328,8 +360,11 @@ const Parcelados = () => {
                         {q.descricao}
                       </strong>{" "}
                       <span className="text-fg2">
-                        · {q.meioPagamento?.nome ?? "Sem meio"} ·{" "}
-                        {q.totalParcelas}x · terminou em{" "}
+                        ·{" "}
+                        {q.meioPagamento
+                          ? nomeCurtoMeio(q.meioPagamento.nome)
+                          : "Sem meio"}{" "}
+                        · {q.totalParcelas}x · terminou em{" "}
                         {rotuloData(q.ultimaData)}
                       </span>
                     </span>
@@ -344,7 +379,13 @@ const Parcelados = () => {
 
         {/* Detalhe + por meio */}
         <aside className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
-          {sel && <DetalheCompra compra={sel} hoje={hoje} />}
+          {sel && (
+            <DetalheCompra
+              compra={sel}
+              hoje={hoje}
+              renovacao={renov.get(sel.grupoId)}
+            />
+          )}
           {porMeio.length > 0 && (
             <section className="rounded-[22px] border border-line bg-card p-[18px]">
               <h2 className="mb-[10px] font-display text-base font-bold text-fg">
@@ -356,7 +397,7 @@ const Parcelados = () => {
                   className="grid grid-cols-[110px_1fr_96px] items-center gap-2 py-[6px] text-[13px]"
                 >
                   <span className="truncate font-semibold text-fg">
-                    {m.nome.replace(/^Cartão /, "")}
+                    {nomeCurtoMeio(m.nome)}
                   </span>
                   <span className="h-2 overflow-hidden rounded-full bg-track">
                     <span
@@ -372,8 +413,8 @@ const Parcelados = () => {
                 </div>
               ))}
               <p className="mt-2 text-xs text-fg2">
-                {tipo === "receita" ? "Recebimentos" : "Parcelas"} deste mês,
-                por meio.
+                {receitas ? "O que entra" : "O que você paga"} este mês, por
+                meio.
               </p>
             </section>
           )}
@@ -388,14 +429,16 @@ const Kpi = ({
   value,
   sub,
   color = "text-fg",
+  className,
 }: {
   label: string;
   value: string;
   sub?: string;
   color?: string;
+  className?: string;
 }) => (
-  <div className="rounded-[16px] border border-line bg-card px-4 py-3 sm:px-[18px] sm:py-4">
-    <p className="text-[12.5px] font-semibold text-muted">{label}</p>
+  <div className={cn("rounded-[16px] bg-bg px-4 py-3", className)}>
+    <p className="text-[12.5px] font-semibold text-fg2">{label}</p>
     <p className={cn("font-display text-lg font-bold sm:text-[22px]", color)}>
       {value}
     </p>
@@ -405,10 +448,12 @@ const Kpi = ({
 
 const Chip = ({
   on,
+  n,
   onClick,
   children,
 }: {
   on: boolean;
+  n?: number;
   onClick: () => void;
   children: React.ReactNode;
 }) => (
@@ -417,13 +462,23 @@ const Chip = ({
     aria-pressed={on}
     onClick={onClick}
     className={cn(
-      "h-[34px] whitespace-nowrap rounded-full border px-3 text-[12.5px] font-semibold transition-colors",
+      "flex h-[34px] items-center gap-[6px] whitespace-nowrap rounded-full border px-3 text-[12.5px] font-semibold transition-colors",
       on
         ? "border-fg bg-fg text-card"
         : "border-line bg-card text-fg hover:border-fg2",
     )}
   >
     {children}
+    {n !== undefined && (
+      <span
+        className={cn(
+          "rounded-full px-[6px] text-[11px] font-bold",
+          on ? "bg-card/20" : "bg-track text-fg2",
+        )}
+      >
+        {n}
+      </span>
+    )}
   </button>
 );
 
@@ -487,16 +542,20 @@ const GraficoMeses = ({
 const LinhaCompra = ({
   compra: c,
   hoje,
+  renovacao,
   ativa,
   onClick,
 }: {
   compra: CompraParcelada;
   hoje: Date;
+  renovacao?: CompraParcelada;
   ativa: boolean;
   onClick: () => void;
 }) => {
-  const fim = resumoFim(c, hoje);
-  const ultima = fim === "última parcela";
+  const fim = resumoFim(c, hoje, renovacao);
+  const acabaAgora = fim === "acaba agora";
+  const renova = !!renovacao && fim.startsWith("renova");
+  const naoComecou = c.parcelaAtual === 0;
   const progresso = Math.round((c.parcelaAtual / c.totalParcelas) * 100);
   return (
     <div className="border-b border-line">
@@ -511,23 +570,29 @@ const LinhaCompra = ({
             : "hover:bg-card2",
         )}
       >
-        <span
-          className="w-2 shrink-0 self-stretch rounded"
-          style={{ background: c.categoria?.cor ?? "rgb(var(--muted))" }}
-        />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-[6px]">
             <span className="truncate text-sm font-semibold text-fg">
               {c.descricao}
             </span>
-            {ultima && (
-              <span className="shrink-0 rounded-full bg-success/15 px-[7px] py-px text-[10.5px] font-bold text-success">
-                termina este mês
+            {acabaAgora && (
+              <span className="hidden shrink-0 rounded-full bg-success/15 px-[7px] py-px text-[10.5px] font-bold text-success sm:inline">
+                acaba agora
+              </span>
+            )}
+            {renova && (
+              <span className="shrink-0 rounded-full bg-track px-[7px] py-px text-[10.5px] font-bold text-fg2">
+                renova
               </span>
             )}
           </span>
           <span className="mt-0.5 block truncate text-xs text-fg2">
-            {[c.categoria?.nome, c.meioPagamento?.nome, c.pessoa?.nome]
+            {[
+              c.categoria?.nome,
+              c.meioPagamento && nomeCurtoMeio(c.meioPagamento.nome),
+              c.pessoa?.nome,
+              `desde ${rotuloData(c.primeiraData)}`,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </span>
@@ -536,21 +601,29 @@ const LinhaCompra = ({
               <span
                 className={cn(
                   "block h-full rounded-full",
-                  ultima ? "bg-success" : "bg-primary",
+                  acabaAgora ? "bg-success" : "bg-primary",
                 )}
                 style={{ width: `${progresso}%` }}
               />
             </span>
             <span className="whitespace-nowrap text-[11.5px] font-bold text-fg2">
-              {c.parcelaAtual}/{c.totalParcelas}
+              {naoComecou
+                ? `${c.totalParcelas}x`
+                : `${c.parcelaAtual} de ${c.totalParcelas}`}
             </span>
           </span>
         </span>
         <span className="shrink-0 text-right">
           <span className="block whitespace-nowrap font-display text-[15px] font-bold text-fg">
             {formatCurrency(c.valorParcela)}
+            <span className="text-xs font-semibold text-fg2">/mês</span>
           </span>
-          <span className="mt-0.5 block whitespace-nowrap text-xs text-fg2">
+          <span
+            className={cn(
+              "mt-0.5 block whitespace-nowrap text-xs",
+              acabaAgora ? "font-semibold text-success" : "text-fg2",
+            )}
+          >
             {fim}
           </span>
         </span>
@@ -562,9 +635,11 @@ const LinhaCompra = ({
 const DetalheCompra = ({
   compra: c,
   hoje,
+  renovacao,
 }: {
   compra: CompraParcelada;
   hoje: Date;
+  renovacao?: CompraParcelada;
 }) => {
   const quadro = quadroDeParcelas(c, hoje);
   const kFim = quadro[quadro.length - 1]?.k ?? 0;
@@ -581,7 +656,11 @@ const DetalheCompra = ({
       <div className="flex items-start justify-between gap-[10px]">
         <div className="min-w-0">
           <p className="truncate text-[12.5px] text-fg2">
-            {[c.categoria?.nome, c.meioPagamento?.nome, c.pessoa?.nome]
+            {[
+              c.categoria?.nome,
+              c.meioPagamento && nomeCurtoMeio(c.meioPagamento.nome),
+              c.pessoa?.nome,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -635,8 +714,15 @@ const DetalheCompra = ({
         </div>
       </div>
 
-      <p className="rounded-[12px] bg-success/10 px-3 py-[10px] text-[13px] text-success">
+      <p
+        className={cn(
+          "rounded-[12px] px-3 py-[10px] text-[13px]",
+          renovacao ? "bg-track text-fg" : "bg-success/10 text-success",
+        )}
+      >
         {(() => {
+          if (renovacao)
+            return `Acaba em ${rotuloData(c.ultimaData)}, mas já tem continuação: ${renovacao.totalParcelas}x de ${formatCurrency(renovacao.valorParcela)} a partir de ${rotuloData(renovacao.primeiraData)}, até ${rotuloData(renovacao.ultimaData)}.`;
           const quando =
             kFim <= 0
               ? "Esta é a última parcela."
