@@ -63,6 +63,7 @@ export const useRevisarMutations = () => {
     for (const key of [
       "get-transacoes",
       "get-calendario",
+      "get-parceladas",
       "get-resumo-financeiro",
       "post-resumo-financeiro",
     ]) {

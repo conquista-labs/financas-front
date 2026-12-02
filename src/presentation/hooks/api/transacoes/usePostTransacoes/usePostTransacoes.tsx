@@ -30,6 +30,7 @@ export const usePostTransacoes = (
     mutationFn: (body: PostTransacoesRequest) => postTransacoes.post(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["get-transacoes"] });
+      queryClient.invalidateQueries({ queryKey: ["get-parceladas"] });
     },
     onError: (error) => {
       toast.error(error.message);

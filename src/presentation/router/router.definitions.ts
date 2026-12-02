@@ -18,6 +18,8 @@ export const urlRouters = {
   login: "/login",
   // Repaginado: Calendário + Contas a pagar viram "Agenda".
   agenda: "/agenda",
+  // Agenda · Parcelados: compras parceladas, quanto cai em cada mês e quando acaba.
+  agendaParcelados: "/agenda/parcelados",
   transactions: "/transactions",
   createTransactions: "/transactions/create",
   editTransactions: "/transactions/edit/:id",

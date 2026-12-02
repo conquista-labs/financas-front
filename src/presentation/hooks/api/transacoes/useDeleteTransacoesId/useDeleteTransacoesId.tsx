@@ -37,6 +37,7 @@ export const useDeleteTransacoesId = (
     onSuccess: () => {
       navigate(`${urlRouters.transactions}${currentSearch}`);
       queryClient.invalidateQueries({ queryKey: ["get-transacoes"] });
+      queryClient.invalidateQueries({ queryKey: ["get-parceladas"] });
     },
     onError: (error) => {
       toast.error(error.message);

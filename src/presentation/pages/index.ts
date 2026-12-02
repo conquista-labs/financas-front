@@ -1,4 +1,4 @@
-export { Calendar } from "./Calendar";
+export { Calendar, Parcelados } from "./Calendar";
 export * from "./Goals";
 export { Home } from "./Home";
 export { Login } from "./Login";

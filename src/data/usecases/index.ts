@@ -9,6 +9,7 @@ export * from "./enums";
 export * from "./importacoes";
 export * from "./meiosPagamento";
 export * from "./metas";
+export * from "./parcelados";
 export * from "./patrimonio";
 export * from "./pessoas";
 export * from "./recorrencias";
