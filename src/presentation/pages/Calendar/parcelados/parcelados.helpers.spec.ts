@@ -1,13 +1,18 @@
 import type { CompraParcelada } from "@/domain/models";
 
 import {
+  abaDe,
   agruparAtivas,
+  contarAtivas,
   filtrarCompras,
+  frasePrincipal,
   kpisParcelados,
   mesesAte,
+  nomeCurtoMeio,
   porMeioEsteMes,
   projecaoMensal,
   quadroDeParcelas,
+  renovacoes,
   resumoFim,
   rotuloMes,
   terminamNoMes,
@@ -21,7 +26,11 @@ const compra = (o: Partial<CompraParcelada> = {}): CompraParcelada => ({
   descricao: "TV",
   categoria: { id: "c1", nome: "Eletrônicos", cor: null, tipo: "despesa" },
   pessoa: null,
-  meioPagamento: { id: "nu", nome: "Cartão Nubank" },
+  meioPagamento: {
+    id: "nu",
+    nome: "Nubank - Cartão de Crédito",
+    tipo: "credito",
+  },
   tipo: "despesa",
   valorParcela: 300,
   totalParcelas: 10,
@@ -48,7 +57,7 @@ const mala = compra({
   valorRestante: 66.5,
   primeiraData: "2026-08-10",
   ultimaData: "2026-11-10",
-  meioPagamento: { id: "itau", nome: "Cartão Itaú" },
+  meioPagamento: { id: "itau", nome: "Cartão Itaú", tipo: "credito" },
 });
 const nova = compra({
   grupoId: "nova",
@@ -84,30 +93,95 @@ describe("datas relativas a hoje", () => {
   });
 });
 
-describe("filtrarCompras", () => {
-  const todas = [tv, mala, venda, compra({ grupoId: "sem", tipo: null })];
+const financ = (o: Partial<CompraParcelada>) =>
+  compra({
+    descricao: "Financiamento BH",
+    meioPagamento: { id: "deb", nome: "Débito Automático", tipo: "debito" },
+    valorParcela: 2000,
+    ...o,
+  });
+// Termina em nov e renova em dez por 12x.
+const finAntigo = financ({
+  grupoId: "fin1",
+  totalParcelas: 4,
+  parcelaAtual: 4,
+  parcelasRestantes: 1,
+  valorRestante: 2000,
+  primeiraData: "2026-08-10",
+  ultimaData: "2026-11-10",
+});
+const finNovo = financ({
+  grupoId: "fin2",
+  descricao: "financiamento bh ",
+  totalParcelas: 12,
+  parcelaAtual: 0,
+  parcelasRestantes: 12,
+  valorRestante: 24000,
+  primeiraData: "2026-12-10",
+  ultimaData: "2027-11-10",
+});
 
-  it("despesa inclui as sem categoria; receita só as receitas", () => {
-    const base = { meioId: "", busca: "" };
+describe("abas e filtros", () => {
+  it("abaDe: cartão pelo tipo do meio; sem tipo, pelo nome; receita à parte", () => {
+    expect(abaDe(tv)).toBe("cartao");
+    expect(abaDe(finAntigo)).toBe("contas");
+    expect(abaDe(venda)).toBe("receitas");
     expect(
-      filtrarCompras(todas, { ...base, tipo: "despesa" }).map((c) => c.grupoId),
-    ).toEqual(["g", "mala", "sem"]);
-    expect(
-      filtrarCompras(todas, { ...base, tipo: "receita" }).map((c) => c.grupoId),
-    ).toEqual(["venda"]);
+      abaDe(
+        compra({ meioPagamento: { id: "x", nome: "XP - Cartão de Crédito" } }),
+      ),
+    ).toBe("cartao");
+    expect(abaDe(compra({ meioPagamento: { id: "p", nome: "Pix" } }))).toBe(
+      "contas",
+    );
   });
 
-  it("filtra por meio e busca sem acento na descrição ou categoria", () => {
+  it("filtrarCompras por aba, meio e busca sem acento", () => {
+    const todas = [tv, mala, venda, finAntigo];
+    const base = { meioId: "", busca: "" };
     expect(
-      filtrarCompras(todas, { tipo: "despesa", meioId: "itau", busca: "" }),
+      filtrarCompras(todas, { ...base, aba: "cartao" }).map((c) => c.grupoId),
+    ).toEqual(["g", "mala"]);
+    expect(
+      filtrarCompras(todas, { ...base, aba: "contas" }).map((c) => c.grupoId),
+    ).toEqual(["fin1"]);
+    expect(
+      filtrarCompras(todas, { aba: "cartao", meioId: "itau", busca: "" }),
     ).toEqual([mala]);
     expect(
-      filtrarCompras(todas, {
-        tipo: "despesa",
-        meioId: "",
-        busca: "eletronicos",
-      }).map((c) => c.grupoId),
-    ).toEqual(["g", "mala", "sem"]);
+      filtrarCompras(todas, { aba: "cartao", meioId: "", busca: "eletronicos" })
+        .length,
+    ).toBe(2);
+  });
+
+  it("nomeCurtoMeio tira o 'cartão de crédito'", () => {
+    expect(nomeCurtoMeio("Nubank - Cartão de Crédito")).toBe("Nubank");
+    expect(nomeCurtoMeio("Cartão Itaú")).toBe("Itaú");
+    expect(nomeCurtoMeio("Débito Automático")).toBe("Débito Automático");
+  });
+});
+
+describe("renovações", () => {
+  it("acha a conta que termina e volta no mês seguinte (mesma descrição e meio)", () => {
+    const r = renovacoes([finAntigo, finNovo, tv]);
+    expect([...r.entries()].map(([k, v]) => [k, v.grupoId])).toEqual([
+      ["fin1", "fin2"],
+    ]);
+  });
+
+  it("não conta renovação como 'acaba' e mostra uma linha só", () => {
+    const ativas = [finAntigo, finNovo, mala];
+    expect(terminamNoMes(ativas, 0, HOJE)).toEqual([mala]);
+    const grupos = agruparAtivas(ativas, "fim", HOJE);
+    expect(
+      grupos.map((g) => [g.titulo, g.compras.map((c) => c.grupoId)]),
+    ).toEqual([
+      ["Terminam este mês", ["mala"]],
+      ["Mais de 6 meses", ["fin1"]],
+    ]);
+    expect(resumoFim(finAntigo, HOJE, finNovo)).toBe(
+      "renova em dez/2026 · 12x",
+    );
   });
 });
 
@@ -126,17 +200,34 @@ describe("projeção e KPIs", () => {
   it("kpisParcelados", () => {
     expect(kpisParcelados([tv, mala, nova], HOJE)).toEqual({
       esteMes: 366.5,
+      proximoMes: 400,
       qtdAtivas: 3,
       faltaPagar: 2466.5,
-      liberaMesQueVem: -33.5,
       terminamEsteMes: 1,
       ultimaData: "2027-05-05",
     });
   });
 
+  it("frasePrincipal resume o mês e o que muda no próximo", () => {
+    const k = kpisParcelados([tv, mala], HOJE);
+    expect(frasePrincipal(k, "cartao", HOJE)).toBe(
+      "Este mês você paga R$ 366,50 no cartão, em 2 compras. Em dez cai para R$ 300,00, porque 1 acaba agora.",
+    );
+    const sobe = kpisParcelados([tv, mala, nova], HOJE);
+    expect(frasePrincipal(sobe, "cartao", HOJE)).toContain(
+      "Em dez sobe para R$ 400,00",
+    );
+    expect(
+      frasePrincipal(kpisParcelados([finAntigo], HOJE), "contas", HOJE),
+    ).toContain("em contas parceladas, em 1 conta.");
+    expect(frasePrincipal(kpisParcelados([], HOJE), "contas", HOJE)).toBe(
+      "Nada parcelado em andamento aqui.",
+    );
+  });
+
   it("porMeioEsteMes só conta quem tem parcela neste mês", () => {
     expect(porMeioEsteMes([tv, mala, nova], HOJE)).toEqual([
-      { id: "nu", nome: "Cartão Nubank", valor: 300 },
+      { id: "nu", nome: "Nubank - Cartão de Crédito", valor: 300 },
       { id: "itau", nome: "Cartão Itaú", valor: 66.5 },
     ]);
   });
@@ -176,14 +267,27 @@ describe("quadro e textos", () => {
   });
 
   it("resumoFim", () => {
-    expect(resumoFim(tv, HOJE)).toBe("faltam 6 · até mai/2027");
-    expect(resumoFim(mala, HOJE)).toBe("última parcela");
+    expect(resumoFim(tv, HOJE)).toBe("acaba em mai/2027 · faltam 6");
+    expect(resumoFim(mala, HOJE)).toBe("acaba agora");
     expect(resumoFim(nova, HOJE)).toBe("começa em dez/2026 · 3x");
     expect(
       resumoFim(
         compra({ ultimaData: "2026-12-05", parcelasRestantes: 2 }),
         HOJE,
       ),
-    ).toBe("falta 1 · até dez/2026");
+    ).toBe("acaba em dez/2026 · falta 1");
+  });
+
+  describe("contarAtivas", () => {
+    it("conta a renovação como uma linha só e ignora quitadas", () => {
+      expect(
+        contarAtivas([
+          finAntigo,
+          finNovo,
+          tv,
+          compra({ grupoId: "q", situacao: "quitada" }),
+        ]),
+      ).toBe(2);
+    });
   });
 });

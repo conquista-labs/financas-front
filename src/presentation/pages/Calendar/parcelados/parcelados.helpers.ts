@@ -51,33 +51,89 @@ export const rotuloData = (iso: string): string => {
   return `${MESES[m]}/${a}`;
 };
 
-export type FiltroTipo = "despesa" | "receita";
+/**
+ * Abas da tela: compras no cartão de crédito, contas parceladas (financiamento,
+ * condomínio, boleto, Pix…) e recebimentos (receitas parceladas).
+ */
+export type AbaParcelados = "cartao" | "contas" | "receitas";
+
+/** Cartão = meio do tipo crédito (ou, sem tipo, com "crédito"/"cartão" no nome). */
+export const ehCartao = (c: CompraParcelada): boolean => {
+  const tipo = c.meioPagamento?.tipo;
+  if (tipo) return tipo === "credito";
+  return /cr[eé]dito|cart[aã]o/i.test(c.meioPagamento?.nome ?? "");
+};
+
+export const abaDe = (c: CompraParcelada): AbaParcelados =>
+  c.tipo === "receita" ? "receitas" : ehCartao(c) ? "cartao" : "contas";
 
 export interface FiltrosParcelados {
-  tipo: FiltroTipo;
+  aba: AbaParcelados;
   meioId: string;
   busca: string;
 }
 
 const norm = (t: string) =>
-  t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-/** Despesa = tudo que não é receita (inclui compras sem categoria). */
-export const ehDoTipo = (c: CompraParcelada, tipo: FiltroTipo) =>
-  tipo === "receita" ? c.tipo === "receita" : c.tipo !== "receita";
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
 export const filtrarCompras = (
   compras: CompraParcelada[],
-  { tipo, meioId, busca }: FiltrosParcelados,
+  { aba, meioId, busca }: FiltrosParcelados,
 ): CompraParcelada[] => {
   const q = norm(busca.trim());
   return compras.filter(
     (c) =>
-      ehDoTipo(c, tipo) &&
+      abaDe(c) === aba &&
       (!meioId || c.meioPagamento?.id === meioId) &&
       (!q || norm(`${c.descricao} ${c.categoria?.nome ?? ""}`).includes(q)),
   );
 };
+
+/** "Nubank - Cartão de Crédito" → "Nubank"; "Cartão Itaú" → "Itaú". */
+export const nomeCurtoMeio = (nome: string): string =>
+  nome
+    .replace(/\s*[-–·]\s*cart[aã]o de cr[eé]dito\s*$/i, "")
+    .replace(/^cart[aã]o( de cr[eé]dito)?\s+/i, "")
+    .trim() || nome;
+
+/**
+ * Renovações: a mesma conta (mesma descrição e meio) que termina num mês e
+ * volta como um parcelamento novo no mês seguinte — ex.: financiamento ou
+ * condomínio lançado de 12 em 12. Devolve, para cada compra que termina, a
+ * que a continua.
+ */
+export const renovacoes = (
+  compras: CompraParcelada[],
+): Map<string, CompraParcelada> => {
+  const chave = (c: CompraParcelada) =>
+    `${norm(c.descricao.trim())}|${c.meioPagamento?.id ?? ""}`;
+  const porChave = new Map<string, CompraParcelada[]>();
+  for (const c of compras) {
+    const l = porChave.get(chave(c)) ?? [];
+    l.push(c);
+    porChave.set(chave(c), l);
+  }
+  const resultado = new Map<string, CompraParcelada>();
+  for (const lista of porChave.values()) {
+    if (lista.length < 2) continue;
+    for (const c of lista) {
+      const { a, m } = anoMes(c.ultimaData);
+      const proximo = lista.find((d) => {
+        const p = anoMes(d.primeiraData);
+        return d !== c && (p.a - a) * 12 + (p.m - m) === 1;
+      });
+      if (proximo) resultado.set(c.grupoId, proximo);
+    }
+  }
+  return resultado;
+};
+
+/** Compras que continuam outra (a "renovação"): somem da lista, a original mostra. */
+export const continuacoes = (renov: Map<string, CompraParcelada>) =>
+  new Set([...renov.values()].map((c) => c.grupoId));
 
 /** Meses (a partir de hoje) em que a compra ainda tem parcela. */
 export const mesesComParcela = (c: CompraParcelada, hoje: Date): number[] => {
@@ -102,14 +158,18 @@ export const projecaoMensal = (
   return meses.map((v) => Math.round(v * 100) / 100);
 };
 
-/** Compras cuja última parcela cai no mês k. */
+/** Compras que acabam de verdade no mês k (sem contar as que renovam). */
 export const terminamNoMes = (
   compras: CompraParcelada[],
   k: number,
   hoje: Date,
+  renov: Map<string, CompraParcelada> = renovacoes(compras),
 ) =>
   compras.filter(
-    (c) => c.parcelasRestantes > 0 && mesesAte(c.ultimaData, hoje) === k,
+    (c) =>
+      c.parcelasRestantes > 0 &&
+      mesesAte(c.ultimaData, hoje) === k &&
+      !renov.has(c.grupoId),
   );
 
 export interface GrupoParcelados {
@@ -135,23 +195,29 @@ export const agruparAtivas = (
   ativas: CompraParcelada[],
   ordem: OrdemParcelados,
   hoje: Date,
+  renov: Map<string, CompraParcelada> = renovacoes(ativas),
 ): GrupoParcelados[] => {
+  // A renovação aparece junto da original (uma linha só).
+  const ocultas = continuacoes(renov);
+  const fimDe = (c: CompraParcelada) => (renov.get(c.grupoId) ?? c).ultimaData;
   const ordenar: Record<
     OrdemParcelados,
     (a: CompraParcelada, b: CompraParcelada) => number
   > = {
     fim: (a, b) =>
-      a.ultimaData.localeCompare(b.ultimaData) ||
-      b.valorParcela - a.valorParcela,
+      fimDe(a).localeCompare(fimDe(b)) || b.valorParcela - a.valorParcela,
     parcela: (a, b) => b.valorParcela - a.valorParcela,
     restante: (a, b) => b.valorRestante - a.valorRestante,
   };
-  const lista = [...ativas].sort(ordenar[ordem]);
+  const lista = ativas
+    .filter((c) => !ocultas.has(c.grupoId))
+    .sort(ordenar[ordem]);
   const soma = (l: CompraParcelada[]) =>
     Math.round(
       l
-        .filter((c) => mesesComParcela(c, hoje).includes(0))
-        .reduce((a, c) => a + c.valorParcela, 0) * 100,
+        .flatMap((c) => [c, renov.get(c.grupoId)].filter(Boolean))
+        .filter((c) => mesesComParcela(c as CompraParcelada, hoje).includes(0))
+        .reduce((a, c) => a + (c as CompraParcelada).valorParcela, 0) * 100,
     ) / 100;
 
   if (ordem !== "fim") {
@@ -160,16 +226,16 @@ export const agruparAtivas = (
       : [];
   }
   return FAIXAS.map(([titulo, f]) => {
-    const compras = lista.filter((c) => f(mesesAte(c.ultimaData, hoje)));
+    const compras = lista.filter((c) => f(mesesAte(fimDe(c), hoje)));
     return { titulo, compras, somaMensal: soma(compras) };
   }).filter((g) => g.compras.length > 0);
 };
 
 export interface KpisParcelados {
   esteMes: number;
+  proximoMes: number;
   qtdAtivas: number;
   faltaPagar: number;
-  liberaMesQueVem: number;
   terminamEsteMes: number;
   ultimaData: string | null;
 }
@@ -178,19 +244,74 @@ export const kpisParcelados = (
   ativas: CompraParcelada[],
   hoje: Date,
 ): KpisParcelados => {
-  const [esteMes = 0, proximo = 0] = projecaoMensal(ativas, hoje, 2);
+  const [esteMes = 0, proximoMes = 0] = projecaoMensal(ativas, hoje, 2);
+  const renov = renovacoes(ativas);
+  const ocultas = continuacoes(renov);
   return {
     esteMes,
-    qtdAtivas: ativas.length,
+    proximoMes,
+    qtdAtivas: ativas.filter((c) => !ocultas.has(c.grupoId)).length,
     faltaPagar:
       Math.round(ativas.reduce((a, c) => a + c.valorRestante, 0) * 100) / 100,
-    liberaMesQueVem: Math.round((esteMes - proximo) * 100) / 100,
-    terminamEsteMes: terminamNoMes(ativas, 0, hoje).length,
+    terminamEsteMes: terminamNoMes(ativas, 0, hoje, renov).length,
     ultimaData: ativas.reduce<string | null>(
       (m, c) => (!m || c.ultimaData > m ? c.ultimaData : m),
       null,
     ),
   };
+};
+
+/** "compra(s)", "conta(s)" ou "recebimento(s)", conforme a aba. */
+export const nomeDaAba = (aba: AbaParcelados, n: number): string => {
+  const base =
+    aba === "cartao" ? "compra" : aba === "contas" ? "conta" : "recebimento";
+  return n === 1 ? base : `${base}s`;
+};
+
+/** Quantas linhas a aba mostra (renovações contam como uma só). */
+export const contarAtivas = (compras: CompraParcelada[]): number => {
+  const ativas = compras.filter((c) => c.situacao === "ativa");
+  return ativas.length - continuacoes(renovacoes(ativas)).size;
+};
+
+/** Frase do topo, em português corrente. */
+export const frasePrincipal = (
+  k: KpisParcelados,
+  aba: AbaParcelados,
+  hoje: Date,
+): string => {
+  if (!k.qtdAtivas) return "Nada parcelado em andamento aqui.";
+  const brl = (v: number) =>
+    v
+      .toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+      .replace(/\u00A0/g, " ");
+  const onde =
+    aba === "cartao"
+      ? " no cartão"
+      : aba === "contas"
+        ? " em contas parceladas"
+        : "";
+  const verbo = aba === "receitas" ? "entram" : "você paga";
+  const qtd = `${k.qtdAtivas} ${nomeDaAba(aba, k.qtdAtivas)}`;
+  const inicio =
+    aba === "receitas"
+      ? `Este mês entram ${brl(k.esteMes)} de ${qtd} ${k.qtdAtivas === 1 ? "parcelado" : "parcelados"}.`
+      : `Este mês ${verbo} ${brl(k.esteMes)}${onde}, em ${qtd}.`;
+  const mes = rotuloMes(1, hoje, true).split("/")[0];
+  const diff = Math.round((k.esteMes - k.proximoMes) * 100) / 100;
+  const termina =
+    k.terminamEsteMes === 1
+      ? "1 acaba agora"
+      : k.terminamEsteMes > 1
+        ? `${k.terminamEsteMes} acabam agora`
+        : "";
+  const depois =
+    Math.abs(diff) < 0.01
+      ? ` Em ${mes} continua igual.`
+      : diff > 0
+        ? ` Em ${mes} cai para ${brl(k.proximoMes)}${termina ? `, porque ${termina}` : ""}.`
+        : ` Em ${mes} sobe para ${brl(k.proximoMes)}, porque começa parcela nova.`;
+  return inicio + depois;
 };
 
 /** Parcelas deste mês somadas por meio de pagamento, do maior para o menor. */
@@ -226,12 +347,18 @@ export const quadroDeParcelas = (c: CompraParcelada, hoje: Date) => {
   });
 };
 
-/** Texto "faltam 6 · até mai/2027" (sem contar a deste mês), "última parcela" ou "começa em…". */
-export const resumoFim = (c: CompraParcelada, hoje: Date): string => {
+/** Texto do fim: "acaba em fev · faltam 2", "acaba agora", "renova em jan · 12x"… */
+export const resumoFim = (
+  c: CompraParcelada,
+  hoje: Date,
+  renovacao?: CompraParcelada,
+): string => {
   const k = mesesAte(c.ultimaData, hoje);
   if (c.parcelaAtual === 0)
     return `começa em ${rotuloData(c.primeiraData)} · ${c.totalParcelas}x`;
-  if (k <= 0) return "última parcela";
-  // Depois da deste mês, uma por mês até a última.
-  return `${k === 1 ? "falta 1" : `faltam ${k}`} · até ${rotuloData(c.ultimaData)}`;
+  if (renovacao && k <= 0)
+    return `renova em ${rotuloData(renovacao.primeiraData)} · ${renovacao.totalParcelas}x`;
+  if (k <= 0) return "acaba agora";
+  const mes = rotuloData(c.ultimaData);
+  return `acaba em ${mes} · ${k === 1 ? "falta 1" : `faltam ${k}`}`;
 };
