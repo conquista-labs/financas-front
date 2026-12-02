@@ -3,12 +3,14 @@ import type { CompraParcelada } from "@/domain/models";
 import {
   abaDe,
   agruparAtivas,
+  agruparDoMes,
   contarAtivas,
   filtrarCompras,
   frasePrincipal,
   kpisParcelados,
   mesesAte,
   nomeCurtoMeio,
+  numeroNoMes,
   porMeioEsteMes,
   projecaoMensal,
   quadroDeParcelas,
@@ -288,6 +290,34 @@ describe("quadro e textos", () => {
           compra({ grupoId: "q", situacao: "quitada" }),
         ]),
       ).toBe(2);
+    });
+  });
+
+  describe("lista do mês escolhido", () => {
+    it("numeroNoMes diz qual parcela cai no mês k", () => {
+      expect(numeroNoMes(tv, 0, HOJE)).toBe(4);
+      expect(numeroNoMes(tv, 6, HOJE)).toBe(10);
+      expect(numeroNoMes(tv, 7, HOJE)).toBe(0);
+      expect(numeroNoMes(nova, 1, HOJE)).toBe(1);
+    });
+
+    it("agruparDoMes traz só quem tem parcela no mês, separando as que acabam nele", () => {
+      // fev/2027 (k = 3): TV continua; o Sofá (nova) tem a última; a mala já acabou.
+      const g = agruparDoMes([tv, mala, nova], 3, HOJE);
+      expect(
+        g.map((x) => [x.titulo, x.compras.map((c) => c.grupoId), x.somaMensal]),
+      ).toEqual([
+        ["Última parcela em fev/2027", ["nova"], 100],
+        ["Continuam depois de fev/2027", ["g"], 300],
+      ]);
+      expect(agruparDoMes([mala], 2, HOJE)).toEqual([]);
+    });
+
+    it("no mês da renovação mostra a continuação, não a que já acabou", () => {
+      const g = agruparDoMes([finAntigo, finNovo], 1, HOJE);
+      expect(g.flatMap((x) => x.compras.map((c) => c.grupoId))).toEqual([
+        "fin2",
+      ]);
     });
   });
 });

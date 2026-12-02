@@ -1,5 +1,5 @@
-import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Search, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { CompraParcelada } from "@/domain/models";
@@ -14,12 +14,14 @@ import {
   abaDe,
   type AbaParcelados,
   agruparAtivas,
+  agruparDoMes,
   contarAtivas,
   filtrarCompras,
   frasePrincipal,
   kpisParcelados,
   nomeCurtoMeio,
   nomeDaAba,
+  numeroNoMes,
   type OrdemParcelados,
   porMeioEsteMes,
   projecaoMensal,
@@ -28,7 +30,6 @@ import {
   resumoFim,
   rotuloData,
   rotuloMes,
-  terminamNoMes,
 } from "./parcelados.helpers";
 
 const MESES_GRAFICO = 12;
@@ -79,7 +80,18 @@ const Parcelados = () => {
 
   const kpis = kpisParcelados(ativasDaAba, hoje);
   const projecao = projecaoMensal(ativasDaAba, hoje, MESES_GRAFICO);
-  const grupos = agruparAtivas(filtradas, ordem, hoje, renov);
+  // Mês escolhido no gráfico: a lista passa a ser a das parcelas daquele mês.
+  const grupos =
+    mesSel !== null
+      ? agruparDoMes(filtradas, mesSel, hoje)
+      : agruparAtivas(filtradas, ordem, hoje, renov);
+  const listaRef = useRef<HTMLElement>(null);
+  const escolherMes = (k: number | null) => {
+    setMesSel(k);
+    setSelId(undefined);
+    if (k !== null)
+      listaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const porMeio = porMeioEsteMes(ativasDaAba, hoje);
   const meios = useMemo(() => {
     const m = new Map<string, { id: string; nome: string; n: number }>();
@@ -211,8 +223,8 @@ const Parcelados = () => {
               Quanto já está comprometido em cada mês
             </h2>
             <p className="text-[13px] text-fg2">
-              Cada barra é o que cai naquele mês. Toque num mês para ver o que
-              acaba nele.
+              Cada barra é o que cai naquele mês. Toque num mês para ver a lista
+              dele aqui embaixo.
             </p>
           </div>
         </div>
@@ -223,29 +235,37 @@ const Parcelados = () => {
             valores={projecao}
             hoje={hoje}
             selecionado={mesSel}
-            onSelect={(k) => setMesSel(mesSel === k ? null : k)}
+            onSelect={(k) => escolherMes(mesSel === k ? null : k)}
           />
-        )}
-        {mesSel !== null && (
-          <p className="mt-3 rounded-[12px] bg-primary-soft px-[14px] py-[10px] text-[13px] text-fg">
-            <strong>{rotuloMes(mesSel, hoje, true)}:</strong>{" "}
-            {formatCurrency(projecao[mesSel] ?? 0)}.{" "}
-            {(() => {
-              const fim = terminamNoMes(ativasDaAba, mesSel, hoje, renov);
-              return fim.length
-                ? `Última parcela de ${fim.map((c) => c.descricao).join(", ")}.`
-                : "Nada acaba nesse mês.";
-            })()}
-          </p>
         )}
       </section>
 
       <div className="flex flex-wrap items-start gap-4">
         {/* Lista */}
         <section
+          ref={listaRef}
           aria-label="Compras parceladas"
-          className="min-w-0 flex-[1.6_1_520px] overflow-hidden rounded-[22px] border border-line bg-card"
+          className="min-w-0 flex-[1.6_1_520px] scroll-mt-4 overflow-hidden rounded-[22px] border border-line bg-card"
         >
+          {mesSel !== null && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-primary-soft px-4 py-3">
+              <p className="text-[13.5px] text-fg">
+                <strong className="font-semibold">
+                  {rotuloMes(mesSel, hoje, true)}:
+                </strong>{" "}
+                {formatCurrency(projecao[mesSel] ?? 0)} em {visiveis.length}{" "}
+                {nomeDaAba(aba, visiveis.length)}
+              </p>
+              <button
+                type="button"
+                onClick={() => escolherMes(null)}
+                className="flex h-8 items-center gap-1 rounded-full border border-line bg-card px-3 text-[12.5px] font-semibold text-fg"
+              >
+                <X className="size-[14px]" strokeWidth={2.2} />
+                Ver todas
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-[14px]">
             <label className="flex h-[38px] min-w-[180px] flex-1 items-center gap-2 rounded-[12px] border border-line bg-bg px-3 text-muted">
               <Search className="size-[15px] shrink-0" strokeWidth={2} />
@@ -276,7 +296,12 @@ const Parcelados = () => {
             <span>
               {visiveis.length} {nomeDaAba(aba, visiveis.length)}
             </span>
-            <span className="flex items-center gap-1">
+            <span
+              className={cn(
+                "flex items-center gap-1",
+                mesSel !== null && "hidden",
+              )}
+            >
               Ordenar:
               {ORDENS.map((o) => (
                 <button
@@ -309,7 +334,7 @@ const Parcelados = () => {
                     <span>{g.titulo}</span>
                     <span className="normal-case tracking-normal">
                       {g.somaMensal
-                        ? `somam ${formatCurrency(g.somaMensal)} este mês`
+                        ? `somam ${formatCurrency(g.somaMensal)} ${mesSel !== null ? "no mês" : "este mês"}`
                         : "começam depois"}
                     </span>
                   </div>
@@ -320,17 +345,27 @@ const Parcelados = () => {
                     compra={c}
                     hoje={hoje}
                     renovacao={renov.get(c.grupoId)}
+                    noMes={
+                      mesSel !== null
+                        ? {
+                            k: mesSel,
+                            numero: numeroNoMes(c, mesSel, hoje),
+                          }
+                        : undefined
+                    }
                     ativa={c.grupoId === sel?.grupoId}
                     onClick={() => setSelId(c.grupoId)}
                   />
                 ))}
               </div>
             ))}
-            {!isLoading && filtradas.length === 0 && (
+            {!isLoading && visiveis.length === 0 && (
               <p className="px-4 py-9 text-center text-[13.5px] text-fg2">
-                {ativasDaAba.length
-                  ? "Nada com esse filtro."
-                  : "Nada parcelado em andamento aqui."}
+                {mesSel !== null && filtradas.length
+                  ? "Nada cai nesse mês."
+                  : ativasDaAba.length
+                    ? "Nada com esse filtro."
+                    : "Nada parcelado em andamento aqui."}
               </p>
             )}
           </div>
@@ -543,20 +578,29 @@ const LinhaCompra = ({
   compra: c,
   hoje,
   renovacao,
+  noMes,
   ativa,
   onClick,
 }: {
   compra: CompraParcelada;
   hoje: Date;
   renovacao?: CompraParcelada;
+  /** Lista de um mês escolhido: mostra a parcela que cai nele. */
+  noMes?: { k: number; numero: number };
   ativa: boolean;
   onClick: () => void;
 }) => {
-  const fim = resumoFim(c, hoje, renovacao);
+  const ultimaDoMes =
+    !!noMes && noMes.numero === c.totalParcelas && noMes.k > 0;
+  const fim = ultimaDoMes
+    ? `última em ${rotuloMes(noMes.k, hoje, true)}`
+    : resumoFim(c, hoje, renovacao);
   const acabaAgora = fim === "acaba agora";
   const renova = !!renovacao && fim.startsWith("renova");
   const naoComecou = c.parcelaAtual === 0;
-  const progresso = Math.round((c.parcelaAtual / c.totalParcelas) * 100);
+  const progresso = Math.round(
+    ((noMes ? noMes.numero : c.parcelaAtual) / c.totalParcelas) * 100,
+  );
   return (
     <div className="border-b border-line">
       <button
@@ -607,9 +651,11 @@ const LinhaCompra = ({
               />
             </span>
             <span className="whitespace-nowrap text-[11.5px] font-bold text-fg2">
-              {naoComecou
-                ? `${c.totalParcelas}x`
-                : `${c.parcelaAtual} de ${c.totalParcelas}`}
+              {noMes
+                ? `parcela ${noMes.numero} de ${c.totalParcelas}`
+                : naoComecou
+                  ? `${c.totalParcelas}x`
+                  : `${c.parcelaAtual} de ${c.totalParcelas}`}
             </span>
           </span>
         </span>
