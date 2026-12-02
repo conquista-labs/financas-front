@@ -15,6 +15,7 @@ import {
 } from "./agenda.helpers";
 import { buildGrid, buildKpis, buildWeekSummaries } from "./calendar.helpers";
 import {
+  AgendaTabs,
   CalendarKpis,
   ContasCard,
   DiaDetalhe,
@@ -70,9 +71,12 @@ const Calendar = () => {
   return (
     <div className="flex animate-om-fade flex-col gap-4 pb-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-[26px] font-bold -tracking-[0.03em] text-fg sm:text-[30px]">
-          Agenda
-        </h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="font-display text-[26px] font-bold -tracking-[0.03em] text-fg sm:text-[30px]">
+            Agenda
+          </h1>
+          <AgendaTabs />
+        </div>
         <div className="flex items-center gap-2">
           <MonthPicker month={mes} year={ano} onChange={trocarMes} />
           <button

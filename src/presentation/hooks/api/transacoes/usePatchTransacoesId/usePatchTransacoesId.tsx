@@ -35,6 +35,7 @@ export const usePatchTransacoesId = (
       // A navegação de volta (preservando os filtros) é feita pelo
       // TransactionForm via location.search; aqui só invalidamos o cache.
       queryClient.invalidateQueries({ queryKey: ["get-transacoes"] });
+      queryClient.invalidateQueries({ queryKey: ["get-parceladas"] });
     },
     onError: (error) => {
       toast.error(error.message);

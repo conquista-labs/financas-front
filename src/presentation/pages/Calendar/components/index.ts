@@ -1,3 +1,4 @@
+export { AgendaTabs } from "./AgendaTabs";
 export { CalendarKpis } from "./CalendarKpis";
 export { ContasCard } from "./ContasCard";
 export { DiaDetalhe } from "./DiaDetalhe";

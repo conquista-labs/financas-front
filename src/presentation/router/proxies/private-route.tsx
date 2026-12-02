@@ -10,6 +10,7 @@ import {
   Home,
   Mais,
   NotFound,
+  Parcelados,
   Patrimony,
   Registers,
   Revisar,
@@ -53,6 +54,14 @@ const PrivateRoute: React.FC = () => (
         element={
           <Suspense>
             <Calendar />
+          </Suspense>
+        }
+      />
+      <Route
+        path={urlRouters.agendaParcelados}
+        element={
+          <Suspense>
+            <Parcelados />
           </Suspense>
         }
       />

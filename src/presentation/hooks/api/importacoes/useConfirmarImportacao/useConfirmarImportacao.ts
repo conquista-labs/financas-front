@@ -17,6 +17,7 @@ export const useConfirmarImportacao = () => {
       confirmar.confirmar(params),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["get-transacoes"] });
+      queryClient.invalidateQueries({ queryKey: ["get-parceladas"] });
       queryClient.invalidateQueries({ queryKey: ["get-calendario"] });
       queryClient.invalidateQueries({ queryKey: ["get-resumo-financeiro"] });
       queryClient.invalidateQueries({ queryKey: ["post-resumo-financeiro"] });

@@ -11,6 +11,7 @@ export * from "./analyticsPadroesTemporaisDataDto";
 export * from "./analyticsTendenciasDataDto";
 export * from "./auth";
 export * from "./calendarioData";
+export * from "./compraParcelada";
 export * from "./categoria";
 export * from "./categoriaAnalyticsDto";
 export * from "./categoriaCalendario";

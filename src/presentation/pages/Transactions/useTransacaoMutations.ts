@@ -19,6 +19,7 @@ import {
 const CHAVES: string[][] = [
   ["get-transacoes"],
   ["get-calendario"],
+  ["get-parceladas"],
   ["get-resumo-financeiro"],
   ["get", "analytics"],
 ];
