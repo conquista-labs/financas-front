@@ -231,6 +231,48 @@ export const agruparAtivas = (
   }).filter((g) => g.compras.length > 0);
 };
 
+/** Número da parcela da compra que cai no mês k (0 se não cai). */
+export const numeroNoMes = (
+  c: CompraParcelada,
+  k: number,
+  hoje: Date,
+): number => {
+  const n = c.totalParcelas - (mesesAte(c.ultimaData, hoje) - k);
+  return n >= 1 && n <= c.totalParcelas ? n : 0;
+};
+
+/**
+ * Lista de um mês escolhido no gráfico: só as compras com parcela naquele
+ * mês, separadas entre as que acabam nele e as que continuam depois. Aqui
+ * renovações aparecem como estão (a parcela do mês é de uma ou de outra).
+ */
+export const agruparDoMes = (
+  ativas: CompraParcelada[],
+  k: number,
+  hoje: Date,
+): GrupoParcelados[] => {
+  const rotulo = rotuloMes(k, hoje, true);
+  const doMes = ativas
+    .filter((c) => mesesComParcela(c, hoje).includes(k))
+    .sort((a, b) => b.valorParcela - a.valorParcela);
+  const soma = (l: CompraParcelada[]) =>
+    Math.round(l.reduce((a, c) => a + c.valorParcela, 0) * 100) / 100;
+  const ultimas = doMes.filter((c) => mesesAte(c.ultimaData, hoje) === k);
+  const seguem = doMes.filter((c) => mesesAte(c.ultimaData, hoje) > k);
+  return [
+    {
+      titulo: `Última parcela em ${rotulo}`,
+      compras: ultimas,
+      somaMensal: soma(ultimas),
+    },
+    {
+      titulo: `Continuam depois de ${rotulo}`,
+      compras: seguem,
+      somaMensal: soma(seguem),
+    },
+  ].filter((g) => g.compras.length > 0);
+};
+
 export interface KpisParcelados {
   esteMes: number;
   proximoMes: number;
