@@ -5,5 +5,6 @@ export * from "./getPatrimonioId";
 export * from "./getPatrimonios";
 export * from "./getResumoPatrimonio";
 export * from "./patchPatrimonioId";
+export * from "./patchValorPosicao";
 export * from "./postPatrimonio";
 export * from "./putVincularInvestimentos";

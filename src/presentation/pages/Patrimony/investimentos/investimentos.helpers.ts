@@ -44,6 +44,10 @@ export interface Aplicacao {
   vence: string | null;
   carenciaAte: string | null;
   manual: boolean;
+  /** Onde salvar o valor colocado. Null = a corretora informa (ou não dá). */
+  informarEm: "item" | "posicao" | null;
+  /** ISO — quando informaram à mão o valor de uma posição da corretora. */
+  informadoEm: string | null;
 }
 
 // prettier-ignore
@@ -152,7 +156,9 @@ export const aplicacoesDe = (itens: Patrimonio[]): Aplicacao[] =>
       if (item.pluggyItemId && item.posicoes?.length)
         return item.posicoes.map((p) => {
           const nome = nomeCurto(p);
-          const aplicado = positivo(p.valorAplicado);
+          // O da corretora vem primeiro; o informado à mão cobre a falta dele.
+          const daCorretora = positivo(p.valorAplicado);
+          const aplicado = daCorretora ?? positivo(p.valorInformado);
           return {
             id: p.id,
             item,
@@ -172,6 +178,11 @@ export const aplicacoesDe = (itens: Patrimonio[]): Aplicacao[] =>
             vence: p.dataVencimento ?? null,
             carenciaAte: p.carenciaAte ?? null,
             manual: false,
+            informarEm: daCorretora === null ? "posicao" : null,
+            informadoEm:
+              daCorretora === null && aplicado !== null
+                ? (p.valorInformadoEm ?? null)
+                : null,
           };
         });
       const manual = !item.pluggyItemId;
@@ -196,6 +207,8 @@ export const aplicacoesDe = (itens: Patrimonio[]): Aplicacao[] =>
           vence: item.dataVencimento ?? null,
           carenciaAte: null,
           manual,
+          informarEm: manual ? "item" : null,
+          informadoEm: null,
         },
       ];
     })

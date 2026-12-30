@@ -14,6 +14,7 @@ import {
 import { useGetPatrimonioId } from "@/presentation/hooks/api";
 
 import {
+  comValorInformado,
   delta,
   labelMesRef,
   mesAno,
@@ -244,7 +245,7 @@ export const PatrimonioDetalhe = ({
   /** Troca o painel para outro item. */
   onAbrir: (item: Patrimonio) => void;
 }) => {
-  const posicoes = item?.posicoes ?? [];
+  const posicoes = (item?.posicoes ?? []).map(comValorInformado);
   const { aplicado, rendimento } = totaisDasPosicoes(posicoes);
   const sincronizado = !!item?.pluggyItemId;
   const d = item ? delta(item) : 0;

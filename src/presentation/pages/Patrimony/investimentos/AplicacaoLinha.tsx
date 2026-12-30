@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatCurrency, maskCurrencyInput, parseAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { type Aplicacao, dataBr } from "./investimentos.helpers";
+import { type Aplicacao, dataBr, diaLocal } from "./investimentos.helpers";
 import { comSinal, pctTexto } from "./InvestimentosHero";
 
 /** Colunas da lista (cabeçalho e linhas usam a mesma grade). */
@@ -16,7 +16,7 @@ interface AplicacaoLinhaProps {
   aberta: boolean;
   onAlternar: () => void;
   onEditar: () => void;
-  onInformar: (valor: number) => void;
+  onInformar: (valor: number, onSalvo: () => void) => void;
   salvando: boolean;
 }
 
@@ -31,13 +31,14 @@ export const AplicacaoLinha = ({
 }: AplicacaoLinhaProps) => {
   const [valor, setValor] = useState("");
   const [erro, setErro] = useState(false);
+  const [alterando, setAlterando] = useState(false);
   const idDetalhe = `aplicacao-${a.id}`;
 
   const pct =
     a.rendeu !== null && a.aplicado ? (a.rendeu / a.aplicado) * 100 : null;
   const rendimento =
     a.rendeu === null
-      ? a.manual
+      ? a.informarEm
         ? "Falta informar"
         : "Não informado"
       : `${comSinal(a.rendeu)}${pct === null ? "" : ` (${pctTexto(pct)})`}`;
@@ -64,6 +65,11 @@ export const AplicacaoLinha = ({
   if (a.desde) dados.push(["Desde", dataBr(a.desde)]);
   if (a.vence) dados.push(["Vence em", dataBr(a.vence)]);
   if (a.carenciaAte) dados.push(["Carência até", dataBr(a.carenciaAte)]);
+  if (a.informadoEm)
+    dados.push([
+      "Valor informado em",
+      dataBr(diaLocal(new Date(a.informadoEm))),
+    ]);
   dados.push(["Onde está", a.onde]);
   if (a.nomeOriginal) dados.push(["Nome na corretora", a.nomeOriginal]);
 
@@ -71,7 +77,11 @@ export const AplicacaoLinha = ({
     e.preventDefault();
     const n = parseAmount(valor);
     setErro(n <= 0);
-    if (n > 0) onInformar(n);
+    if (n > 0)
+      onInformar(n, () => {
+        setAlterando(false);
+        setValor("");
+      });
   };
 
   return (
@@ -130,8 +140,8 @@ export const AplicacaoLinha = ({
           aria-labelledby={`${idDetalhe}-botao`}
           className="mx-[10px] mb-[14px] mt-[2px] rounded-[14px] bg-card2 px-4 py-[14px]"
         >
-          {a.aplicado === null &&
-            (a.manual ? (
+          {(a.aplicado === null || alterando) &&
+            (a.informarEm ? (
               <form
                 onSubmit={informar}
                 className="mb-[14px] flex flex-wrap items-center gap-[10px]"
@@ -168,6 +178,13 @@ export const AplicacaoLinha = ({
                     Digite um valor maior que zero.
                   </p>
                 )}
+                {a.informarEm === "posicao" && (
+                  <p className="w-full text-[12.5px] text-fg2">
+                    A corretora não informa esse valor. Quando colocarem ou
+                    tirarem dinheiro, atualizem aqui: a tela não percebe
+                    sozinha.
+                  </p>
+                )}
               </form>
             ) : (
               <p className="mb-[14px] text-[13px] text-fg2">
@@ -185,6 +202,15 @@ export const AplicacaoLinha = ({
               </div>
             ))}
           </dl>
+          {a.informadoEm && !alterando && (
+            <button
+              type="button"
+              onClick={() => setAlterando(true)}
+              className="mt-[14px] text-[13px] font-semibold text-primary-strong hover:underline dark:text-[#B3A9FF]"
+            >
+              Alterar valor colocado
+            </button>
+          )}
           {a.manual && (
             <button
               type="button"

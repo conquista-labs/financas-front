@@ -222,7 +222,7 @@ export const InvestimentosHero = ({
               onClick={onVerFaltam}
               className="font-semibold text-[#CFC8FF] underline underline-offset-[3px]"
             >
-              {faltam.some((a) => a.manual) ? "Informar agora" : "Ver qual"}
+              {faltam.some((a) => a.informarEm) ? "Informar agora" : "Ver qual"}
             </button>
           </p>
         )}

@@ -7,6 +7,7 @@ import type {
 import {
   makeDeletePatrimonioFactory,
   makePatchPatrimonioFactory,
+  makePatchValorPosicaoFactory,
   makePostPatrimonioFactory,
 } from "@/main/factories/usecases";
 
@@ -48,5 +49,13 @@ export const usePatrimonioMutations = () => {
     onSuccess: invalidate,
   });
 
-  return { create, update, remove };
+  /** Quanto foi colocado numa aplicação da corretora (só muda a lista). */
+  const informarPosicao = useMutation({
+    mutationFn: ({ id, valor }: { id: string; valor: number }) =>
+      makePatchValorPosicaoFactory().patch({ id }, { valor }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["get-patrimonios"] }),
+  });
+
+  return { create, update, remove, informarPosicao };
 };
