@@ -18,7 +18,7 @@ import {
  * dedicadas por rota); além disso invalidam só parte das queries. Este hub é
  * dinâmico (edita via modal, id só no submit) e precisa revalidar também a
  * evolução (gráfico). Por isso consolidamos as mutations aqui, invalidando
- * lista + resumo + evolução. A view decide toast/modal via onSuccess/onError.
+ * lista + resumo + evolução + detalhe. A view decide toast/modal via onSuccess/onError.
  */
 export const usePatrimonioMutations = () => {
   const queryClient = useQueryClient();
@@ -27,6 +27,8 @@ export const usePatrimonioMutations = () => {
     queryClient.invalidateQueries({ queryKey: ["get-patrimonios"] });
     queryClient.invalidateQueries({ queryKey: ["get-resumo-patrimonio"] });
     queryClient.invalidateQueries({ queryKey: ["get-evolucao-patrimonio"] });
+    // Detalhe por id (histórico): a edição regrava o valor do dia e do mês.
+    queryClient.invalidateQueries({ queryKey: ["get-patrimonio"] });
   };
 
   const create = useMutation({

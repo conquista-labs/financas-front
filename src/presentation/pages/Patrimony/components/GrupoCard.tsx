@@ -1,4 +1,5 @@
 import { Eye, Landmark, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import type { Patrimonio } from "@/domain/models";
 import { formatCurrency } from "@/lib/format";
@@ -9,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/presentation/components/ui";
+import { urlRouters } from "@/presentation/router/router.definitions";
 
 import {
   COR_DO_GRUPO,
@@ -255,6 +257,14 @@ export const GrupoCard = ({
           </div>
         );
       })}
+      {grupo.grupo === "reservas" && (
+        <Link
+          to={urlRouters.patrimonyInvestimentos}
+          className="mt-3 block border-t border-line2 pt-3 text-[13px] font-semibold text-primary-strong hover:underline dark:text-[#B3A9FF]"
+        >
+          Ver todas as aplicações
+        </Link>
+      )}
     </section>
   );
 };

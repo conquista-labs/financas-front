@@ -170,6 +170,8 @@ export interface EvolucaoPoint {
   ativos: number;
   liquido: number;
   passivos: number;
+  /** Mês sem registro completo (a linha sai tracejada). */
+  estimado: boolean;
 }
 
 /** Converte as séries da API no formato consumido pelo Recharts LineChart. */
@@ -179,7 +181,47 @@ export const toEvolucaoPoints = (series: SerieItem[]): EvolucaoPoint[] =>
     ativos: s.totalAtivos,
     liquido: s.patrimonioLiquido,
     passivos: s.totalPassivos,
+    estimado: s.estimado ?? false,
   }));
+
+/**
+ * Quanto o líquido mudou, só entre meses registrados de verdade: um mês
+ * estimado usa valores de outra data, e a diferença seria inventada. Null
+ * enquanto não houver dois meses registrados.
+ */
+export const variacaoRegistrada = (
+  pontos: EvolucaoPoint[],
+): { valor: number; desde: string; periodoTodo: boolean } | null => {
+  const i = pontos.findIndex((p) => !p.estimado);
+  const fim = pontos[pontos.length - 1];
+  if (i < 0 || i >= pontos.length - 1 || fim.estimado) return null;
+  return {
+    valor: fim.liquido - pontos[i].liquido,
+    desde: pontos[i].mes,
+    periodoTodo: i === 0,
+  };
+};
+
+export interface Trecho {
+  de: number;
+  ate: number;
+  tracejado: boolean;
+}
+
+/**
+ * Divide a linha em trechos cheios e tracejados. `null` = mês sem valor: a
+ * linha passa por cima dele, tracejada.
+ */
+export const trechosDaLinha = (
+  meses: ({ estimado: boolean } | null)[],
+): Trecho[] => {
+  const com = meses.flatMap((m, i) => (m ? [{ i, estimado: m.estimado }] : []));
+  return com.slice(1).map((b, k) => ({
+    de: com[k].i,
+    ate: b.i,
+    tracejado: com[k].estimado || b.estimado || b.i - com[k].i > 1,
+  }));
+};
 
 /** Janela padrão do gráfico de evolução: últimos 12 meses até hoje. */
 export const evolucaoRange = (hoje: Date) => {
@@ -246,8 +288,11 @@ export const rotuloPosicao = (p: Pick<Posicao, "tipo" | "subtipo">): string =>
 const pct = (v: number) =>
   v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
+/** Abaixo disto, "taxa" sobre CDI/SELIC é um acréscimo, não um percentual. */
+const MENOR_PCT_DO_INDEXADOR = 20;
+
 /**
- * Taxa contratada como se fala: "110% do CDI", "IPCA + 6,2% a.a.",
+ * Taxa contratada como se fala: "110% do CDI", "SELIC + 0,1%", "IPCA + 6,2% a.a.",
  * "12,5% a.a.". Null quando a corretora não informa.
  */
 export const taxaDaPosicao = (
@@ -256,7 +301,9 @@ export const taxaDaPosicao = (
   const ind = p.indexador?.toUpperCase() ?? null;
   const { taxa, taxaPrefixada: pre } = p;
   if (ind && taxa != null && /CDI|SELIC|\bDI\b/.test(ind))
-    return `${pct(taxa)}% do ${ind}`;
+    return taxa < MENOR_PCT_DO_INDEXADOR
+      ? `${ind} + ${pct(taxa)}%`
+      : `${pct(taxa)}% do ${ind}`;
   if (ind && pre != null) return `${ind} + ${pct(pre)}% a.a.`;
   if (ind && taxa != null) return `${ind} + ${pct(taxa)}%`;
   if (pre != null) return `${pct(pre)}% a.a.`;

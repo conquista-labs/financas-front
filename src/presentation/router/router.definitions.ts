@@ -26,6 +26,8 @@ export const urlRouters = {
   // Patrimônio (nova identidade): página-hub com KPIs/gráficos/lista; criar e
   // editar via modal na própria página (sem rotas create/edit separadas).
   patrimony: "/patrimony",
+  // Patrimônio · Investimentos: cada aplicação, quanto rendeu e quando vence.
+  patrimonyInvestimentos: "/patrimony/investimentos",
   // Metas & Desejos: página-hub com abas (Metas/Desejos), KPIs e grids.
   // Criar/editar/aportar via modal na própria página.
   goals: "/metas",

@@ -8,6 +8,7 @@ import {
   EditTransactions,
   Goals,
   Home,
+  Investimentos,
   Mais,
   NotFound,
   Parcelados,
@@ -110,6 +111,14 @@ const PrivateRoute: React.FC = () => (
         element={
           <Suspense>
             <Patrimony />
+          </Suspense>
+        }
+      />
+      <Route
+        path={urlRouters.patrimonyInvestimentos}
+        element={
+          <Suspense>
+            <Investimentos />
           </Suspense>
         }
       />

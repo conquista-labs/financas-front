@@ -15,4 +15,6 @@ export interface SerieItem {
   totalAtivos: number;
   totalPassivos: number;
   patrimonioLiquido: number;
+  /** Mês sem registro completo: entrou o valor conhecido mais próximo. */
+  estimado?: boolean;
 }
