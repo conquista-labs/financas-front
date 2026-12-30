@@ -15,8 +15,8 @@ import {
 import { PatrimonioTabs, PatrimonyFormDialog } from "../components";
 import { AplicacaoLinha, GRADE } from "./AplicacaoLinha";
 import {
-  agrupar,
   type Agrupamento,
+  agrupar,
   type Aplicacao,
   aplicacoesDe,
   type Classe,
@@ -38,6 +38,7 @@ const LISTA_COMPLETA = { page: 1, limit: 200 };
 const BUSCA_A_PARTIR_DE = 8;
 
 const AGRUPAMENTOS: { id: Agrupamento; label: string }[] = [
+  { id: "nenhum", label: "Aplicações" },
   { id: "tipo", label: "Tipo" },
   { id: "onde", label: "Onde está" },
   { id: "vencimento", label: "Vencimento" },
@@ -165,9 +166,7 @@ const Investimentos = () => {
             onVerFaltam={() =>
               abrir(totais.faltam.find((a) => a.manual) ?? totais.faltam[0])
             }
-            atualizacoes={itens
-              .filter((i) => i.pluggyItemId)
-              .map(atualizadaEm)}
+            atualizacoes={itens.filter((i) => i.pluggyItemId).map(atualizadaEm)}
             meses={evolucao.meses}
             evolucaoCarregando={evolucao.isLoading}
             evolucaoComErro={evolucao.isError}
@@ -291,7 +290,7 @@ const Investimentos = () => {
               {aplicacoes.length > 1 && (
                 <div
                   role="group"
-                  aria-label="Agrupar por"
+                  aria-label="Ver por"
                   className="flex rounded-xl bg-bg p-[3px]"
                 >
                   {AGRUPAMENTOS.map((g) => (
@@ -301,7 +300,7 @@ const Investimentos = () => {
                       aria-pressed={por === g.id}
                       onClick={() => setPor(g.id)}
                       className={cn(
-                        "h-[30px] whitespace-nowrap rounded-[9px] px-3 text-[13px] font-semibold transition-colors",
+                        "h-[30px] whitespace-nowrap rounded-[9px] px-2 sm:px-3 text-[13px] font-semibold transition-colors",
                         por === g.id
                           ? "bg-card text-fg"
                           : "text-fg2 hover:text-fg",
@@ -344,17 +343,19 @@ const Investimentos = () => {
 
             {grupos.map((g) => (
               <div key={g.titulo} className="mt-[10px]">
-                <h3 className="flex justify-between gap-3 rounded-[10px] bg-bg px-[10px] py-2 text-[13px] font-semibold">
-                  <span>
-                    {g.titulo}
-                    <span className="ml-[7px] font-medium text-fg2">
-                      {contagem(g.aplicacoes.length)}
+                {g.titulo && (
+                  <h3 className="flex justify-between gap-3 rounded-[10px] bg-bg px-[10px] py-2 text-[13px] font-semibold">
+                    <span>
+                      {g.titulo}
+                      <span className="ml-[7px] font-medium text-fg2">
+                        {contagem(g.aplicacoes.length)}
+                      </span>
                     </span>
-                  </span>
-                  <span className="tabular-nums">
-                    {formatCurrency(g.valor)}
-                  </span>
-                </h3>
+                    <span className="tabular-nums">
+                      {formatCurrency(g.valor)}
+                    </span>
+                  </h3>
+                )}
                 <div>
                   {g.aplicacoes.map((a) => (
                     <AplicacaoLinha

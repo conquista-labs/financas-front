@@ -107,6 +107,26 @@ describe("nomeCurto", () => {
       "Tesouro Prefixado 2029",
     );
   });
+  it("tira a razão social das financeiras", () => {
+    const vence = "2027-12-23";
+    expect(
+      nome(
+        "CDB - CLOUDWALK FINANCEIRA S.A. CREDITO, FINANCIAMENTO E INVESTIMENTO",
+        undefined,
+        vence,
+      ),
+    ).toBe("CDB Cloudwalk 2027");
+    expect(nome("CDB - OMNI S/A CREDITO FINANCIAMENTO E INVESTIMENTO")).toBe(
+      "CDB Omni",
+    );
+    expect(nome("CDB - FINANCEIRA ALFA S.A.")).toBe("CDB Financeira Alfa");
+    expect(nome("LCI - CAIXA ECONOMICA FEDERAL")).toBe(
+      "LCI Caixa Economica Federal",
+    );
+    expect(nome("LCA - COOPERATIVA DE CREDITO X")).toBe(
+      "LCA Cooperativa de Credito X",
+    );
+  });
   it("não reconhecido fica como veio", () => {
     expect(nome("PETR4", "EQUITY")).toBe("PETR4");
     expect(nome("FI Alguma Coisa", "MUTUAL_FUND")).toBe("FI Alguma Coisa");
@@ -141,6 +161,15 @@ describe("lista", () => {
     expect(ids("lancado a mao")).toEqual(["cofre"]);
     expect(filtrar(lista, { busca: "", classe: "rf" })).toHaveLength(2);
   });
+  it("sem agrupar: uma lista só, maior valor antes", () => {
+    const [grupo, ...resto] = agrupar(lista, "nenhum", HOJE);
+    expect(resto).toEqual([]);
+    expect(grupo.titulo).toBe("");
+    expect(grupo.aplicacoes.map((a) => a.valor)).toEqual([
+      4000, 3000, 1900, 1100,
+    ]);
+    expect(agrupar([], "nenhum", HOJE)).toEqual([]);
+  });
   it("agrupa por vencimento e por lugar", () => {
     const titulos = (por: "onde" | "vencimento") =>
       agrupar(lista, por, HOJE).map((g) => [g.titulo, g.aplicacoes.length]);
@@ -155,9 +184,9 @@ describe("lista", () => {
     ]);
   });
   it("vencimentos: o mais próximo antes, sem os vencidos", () => {
-    expect(
-      proximosVencimentos(lista, HOJE).map((v) => v.aplicacao.id),
-    ).toEqual(["cdb", "selic"]);
+    expect(proximosVencimentos(lista, HOJE).map((v) => v.aplicacao.id)).toEqual(
+      ["cdb", "selic"],
+    );
     expect(proximosVencimentos(lista, "2028-01-01")).toHaveLength(1);
     expect(diasAte("2027-01-15", HOJE)).toBe(16);
     expect([0, 1, 90, 800].map(faltaTexto)).toEqual([
