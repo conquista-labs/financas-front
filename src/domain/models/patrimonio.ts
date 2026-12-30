@@ -80,6 +80,10 @@ export interface Patrimonio {
     dataAplicacao?: string | null;
     carenciaAte?: string | null;
     isentoIr?: boolean | null;
+    /** Quanto colocaram, informado à mão quando a corretora não manda. */
+    valorInformado?: number | null;
+    /** ISO — quando informaram. */
+    valorInformadoEm?: string | null;
   }>;
   /** Histórico mensal (GET /patrimonios/:id): últimos 12 meses, mais novo antes. */
   snapshots?: Array<{ mesReferencia: string; valor: number | string }>;

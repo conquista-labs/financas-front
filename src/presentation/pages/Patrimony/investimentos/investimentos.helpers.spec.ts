@@ -79,6 +79,36 @@ describe("aplicacoesDe", () => {
     expect(lista.map((a) => a.rendeu)).toEqual([100, -90, null, null]);
   });
 
+  it("valor informado à mão cobre a falta do da corretora, sem passar na frente", () => {
+    const informado = {
+      valorInformado: 2900,
+      valorInformadoEm: "2026-12-30T12:00:00Z",
+    };
+    const [selic, , fundo] = aplicacoesDe([
+      {
+        ...corretora,
+        posicoes: corretora.posicoes?.map((p) => ({ ...p, ...informado })),
+      },
+    ]);
+    expect(fundo).toMatchObject({
+      aplicado: 2900,
+      rendeu: 100,
+      informarEm: "posicao",
+      informadoEm: informado.valorInformadoEm,
+    });
+    expect(selic).toMatchObject({
+      aplicado: 1000,
+      informarEm: null,
+      informadoEm: null,
+    });
+    expect(lista.map((a) => a.informarEm)).toEqual([
+      null,
+      null,
+      "posicao",
+      "item",
+    ]);
+  });
+
   it("SELIC com taxa pequena é acréscimo", () => {
     expect(lista[0].taxa).toBe("SELIC + 0,1%");
   });

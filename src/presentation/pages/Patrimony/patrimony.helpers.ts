@@ -310,6 +310,19 @@ export const taxaDaPosicao = (
   return ind;
 };
 
+/**
+ * Sem o valor aplicado da corretora, usa o que o casal informou à mão (e o
+ * rendimento sai da diferença). O da corretora, quando existe, vale mais.
+ */
+export const comValorInformado = (p: Posicao): Posicao =>
+  p.valorAplicado || !p.valorInformado
+    ? p
+    : {
+        ...p,
+        valorAplicado: p.valorInformado,
+        rendimento: p.rendimento ?? p.saldo - p.valorInformado,
+      };
+
 /** Soma do aplicado e do rendimento das posições que informam (null se nenhuma). */
 export const totaisDasPosicoes = (posicoes: Posicao[]) => {
   const soma = (k: "valorAplicado" | "rendimento") => {

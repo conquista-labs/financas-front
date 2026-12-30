@@ -8,6 +8,7 @@ import {
   toRequest,
 } from "./components/PatrimonyFormDialog/patrimonyForm.definitions";
 import {
+  comValorInformado,
   fatiasDaBarra,
   linhasDaLista,
   mostraVariacao,
@@ -252,8 +253,20 @@ describe("detalhes do investimento", () => {
     expect(taxaDaPosicao({})).toBeNull();
   });
 
+  const base = { id: "1", nome: "x", tipo: "FIXED_INCOME", saldo: 0 };
+
+  it("comValorInformado: só cobre a falta do valor da corretora", () => {
+    const p = { ...base, saldo: 3000, valorInformado: 2800 };
+    expect(comValorInformado(p)).toMatchObject({
+      valorAplicado: 2800,
+      rendimento: 200,
+    });
+    const daCorretora = { ...p, valorAplicado: 2900, rendimento: 100 };
+    expect(comValorInformado(daCorretora)).toBe(daCorretora);
+    expect(comValorInformado(base)).toBe(base);
+  });
+
   it("totaisDasPosicoes: soma só quem informa; null se ninguém", () => {
-    const base = { id: "1", nome: "x", tipo: "FIXED_INCOME", saldo: 0 };
     expect(
       totaisDasPosicoes([
         { ...base, valorAplicado: 1000, rendimento: 120 },

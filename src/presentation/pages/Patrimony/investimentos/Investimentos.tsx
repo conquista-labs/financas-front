@@ -72,7 +72,7 @@ const Investimentos = () => {
   const [por, setPor] = useState<Agrupamento>("tipo");
 
   const patrimonios = useGetPatrimonios(LISTA_COMPLETA);
-  const { update } = usePatrimonioMutations();
+  const { update, informarPosicao } = usePatrimonioMutations();
 
   const itens = useMemo(
     () => itensDeInvestimento(patrimonios.data?.data?.rows ?? []),
@@ -104,14 +104,22 @@ const Investimentos = () => {
     botao?.focus({ preventScroll: true });
   };
 
-  const informar = (a: Aplicacao, valorInicial: number) =>
-    update.mutate(
-      { id: a.item.id, body: { valorInicial } },
-      {
-        onSuccess: () => toast.success("Pronto. O rendimento foi recalculado."),
-        onError: (e) => toast.error(e.message),
+  const informar = (a: Aplicacao, valor: number, onSalvo: () => void) => {
+    const aoTerminar = {
+      onSuccess: () => {
+        onSalvo();
+        toast.success("Pronto. O rendimento foi recalculado.");
       },
-    );
+      onError: (e: Error) => toast.error(e.message),
+    };
+    if (a.informarEm === "posicao")
+      informarPosicao.mutate({ id: a.id, valor }, aoTerminar);
+    else
+      update.mutate(
+        { id: a.item.id, body: { valorInicial: valor } },
+        aoTerminar,
+      );
+  };
 
   return (
     <div className="flex animate-om-fade flex-col gap-4 pb-8">
@@ -164,7 +172,7 @@ const Investimentos = () => {
           <InvestimentosHero
             {...totais}
             onVerFaltam={() =>
-              abrir(totais.faltam.find((a) => a.manual) ?? totais.faltam[0])
+              abrir(totais.faltam.find((a) => a.informarEm) ?? totais.faltam[0])
             }
             atualizacoes={itens.filter((i) => i.pluggyItemId).map(atualizadaEm)}
             meses={evolucao.meses}
@@ -366,8 +374,8 @@ const Investimentos = () => {
                         setAberta(aberta === a.id ? null : a.id)
                       }
                       onEditar={() => setDialog({ open: true, item: a.item })}
-                      onInformar={(v) => informar(a, v)}
-                      salvando={update.isPending}
+                      onInformar={(v, onSalvo) => informar(a, v, onSalvo)}
+                      salvando={update.isPending || informarPosicao.isPending}
                     />
                   ))}
                 </div>
