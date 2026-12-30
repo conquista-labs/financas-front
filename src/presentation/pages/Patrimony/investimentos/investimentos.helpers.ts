@@ -75,6 +75,10 @@ const TESOUROS: [RegExp, string][] = [
   [/\bLTN\b|TESOURO PREFIXADO/, "Tesouro Prefixado"],
 ];
 
+/** Razão social de financeira, do ramo em diante ("… Financeira S.A. Crédito…"). */
+const RAZAO_SOCIAL =
+  /\s+(?:FINANCEIRA|SCFI|CFI|SOCIEDADE DE CR[EÉ]DITO|CR[EÉ]DITO,? FINANCIAMENTO)(?=[\s,]|$).*$/i;
+
 /**
  * Nome curto para a lista: "LFT" → "Tesouro Selic 2029", "CDB - BANCO INTER
  * S.A." → "CDB Banco Inter 2027", "Riza Lotus FIF RF - Referenciada DI" →
@@ -98,9 +102,12 @@ export const nomeCurto = (
   if (p.tipo === "FIXED_INCOME") {
     const limpo = nome
       .replace(/\s+-\s+/g, " ")
-      .replace(/\s+S\.?\s?[A\/]\.?(?=\s|$)/gi, "")
+      .replace(/\s+S[./]?\s?A\.?(?=\s|$)/gi, "")
       .trim();
-    return comAno(semGritar(limpo || nome));
+    const semRazao = limpo.replace(RAZAO_SOCIAL, "");
+    // Só o produto ("CDB") não diz de quem é: aí fica o nome inteiro.
+    const curto = semRazao.includes(" ") ? semRazao : limpo;
+    return comAno(semGritar(curto || nome));
   }
   // "CI" = cota: sobra do cadastro da bolsa, não faz parte do nome.
   return semGritar(nome.replace(/\s+CI$/, ""));
@@ -284,7 +291,8 @@ export const filtrar = (
   );
 };
 
-export type Agrupamento = "tipo" | "onde" | "vencimento";
+/** "nenhum" = só as aplicações, numa lista corrida. */
+export type Agrupamento = "nenhum" | "tipo" | "onde" | "vencimento";
 
 const FAIXAS = [
   "Vencidas",
@@ -301,21 +309,22 @@ const faixaDe = (a: Aplicacao, hoje: string): string => {
   return d <= 90 ? FAIXAS[1] : d <= 365 ? FAIXAS[2] : FAIXAS[3];
 };
 
-/** Lista separada em grupos, maior valor antes. */
+/** Lista separada em grupos, maior valor antes. Sem agrupar: um grupo sem título. */
 export const agrupar = (
   l: Aplicacao[],
   por: Agrupamento,
   hoje: string,
 ): { titulo: string; valor: number; aplicacoes: Aplicacao[] }[] => {
   const chave = (a: Aplicacao) =>
-    por === "tipo"
-      ? (CLASSES.find((c) => c.id === a.classe)?.label ?? "Outros")
-      : por === "onde"
-        ? a.onde
-        : faixaDe(a, hoje);
+    por === "nenhum"
+      ? ""
+      : por === "tipo"
+        ? (CLASSES.find((c) => c.id === a.classe)?.label ?? "Outros")
+        : por === "onde"
+          ? a.onde
+          : faixaDe(a, hoje);
   const grupos = new Map<string, Aplicacao[]>();
-  for (const a of l)
-    grupos.set(chave(a), [...(grupos.get(chave(a)) ?? []), a]);
+  for (const a of l) grupos.set(chave(a), [...(grupos.get(chave(a)) ?? []), a]);
   const ordem =
     por === "tipo"
       ? CLASSES.map((c) => c.label)
