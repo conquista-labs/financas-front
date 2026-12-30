@@ -20,7 +20,9 @@ import {
   serieDoHistorico,
   taxaDaPosicao,
   totaisDasPosicoes,
+  trechosDaLinha,
   valorDivida,
+  variacaoRegistrada,
 } from "./patrimony.helpers";
 
 const item = (over: Partial<Patrimonio>): Patrimonio =>
@@ -240,6 +242,9 @@ describe("detalhes do investimento", () => {
 
   it("taxaDaPosicao: % do CDI, IPCA + pré, só pré, nada", () => {
     expect(taxaDaPosicao({ taxa: 110, indexador: "cdi" })).toBe("110% do CDI");
+    expect(taxaDaPosicao({ taxa: 0.1, indexador: "SELIC" })).toBe(
+      "SELIC + 0,1%",
+    );
     expect(taxaDaPosicao({ indexador: "IPCA", taxaPrefixada: 6.2 })).toBe(
       "IPCA + 6,2% a.a.",
     );
@@ -316,5 +321,40 @@ describe("detalhes do investimento", () => {
     expect(prazo(1)).toBe("falta 1 mês");
     expect(prazo(0)).toBe("vencido");
     expect(prazo(undefined)).toBeNull();
+  });
+});
+
+describe("meses estimados", () => {
+  const p = (mes: string, liquido: number, estimado = false) => ({
+    mes,
+    liquido,
+    ativos: liquido,
+    passivos: 0,
+    estimado,
+  });
+
+  it("a variação só compara meses registrados", () => {
+    expect(
+      variacaoRegistrada([
+        p("out/26", 900, true),
+        p("nov/26", 100),
+        p("dez/26", 130),
+      ]),
+    ).toEqual({ valor: 30, desde: "nov/26", periodoTodo: false });
+    expect(
+      variacaoRegistrada([p("nov/26", 900, true), p("dez/26", 130)]),
+    ).toBeNull();
+    expect(variacaoRegistrada([])).toBeNull();
+  });
+
+  it("traceja o que toca um mês estimado ou pula um mês vazio", () => {
+    const real = { estimado: false };
+    expect(
+      trechosDaLinha([{ estimado: true }, real, real, null, real]),
+    ).toEqual([
+      { de: 0, ate: 1, tracejado: true },
+      { de: 1, ate: 2, tracejado: false },
+      { de: 2, ate: 4, tracejado: true },
+    ]);
   });
 });
